@@ -8,6 +8,38 @@ namespace Agreement.Main {
   const END_DATE = 'vtd_enddate';
   const AGREEMENT_STATE = 'statecode';
   const TERMINATION_DATE = 'vtd_terminateddate';
+  const CUSTOMER = 'vtd_customerid';
+  const CUSTOMER_EXPECTATION = 'vtd_customerexpectation';
+  const NEW_AGREEMENT = 'vtd_newagreementid';
+  const ADDITIONAL_REMARKS = 'vtd_additionalremarks';
+  const TERMINATION_CAUSE = 'vtd_terminationcause';
+  const AGREEMENT_UNIQUE_CODE = 'vtd_aguniquecode';
+
+  /**
+   * Form tab and section names.
+   */
+  const TAB_GENERAL = 'general';
+  const SECTION_INFORMATION = 'general_tab_section_information';
+  const SECTION_RENEW = 'general_tab_section_renewal';
+  const SECTION_TERMINATE = 'general_tab_section_termination';
+
+   /**
+   * Field groups used for section visibility and required level logic.
+   */
+   const ACTIVATE_FIELDS = [
+    END_DATE,
+  ];
+
+  const RENEW_FIELDS = [
+    NEW_AGREEMENT,
+    ADDITIONAL_REMARKS,
+  ];
+
+  const TERMINATE_FIELDS = [
+    TERMINATION_CAUSE,
+    TERMINATION_DATE,
+  ];
+
 
   /**
    * Agreement Status values.
@@ -15,7 +47,7 @@ namespace Agreement.Main {
   const AGREEMENT_STATUS_VALUES = {
     ACTIVE: 1,
     DRAFT: 953180002,
-    PENDING: 953180004,
+    PENDING: 483670001,
     TERMINATED: 2,
   };
 
@@ -47,6 +79,7 @@ namespace Agreement.Main {
   export function onLoad(executionContext: Xrm.Events.EventContext): void {
     const formContext = executionContext.getFormContext();
     const statusAttribute = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATUS);
+    const actionAttribute = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_ACTION);
     const startDateAttribute = formContext.getAttribute<Xrm.Attributes.DateAttribute>(START_DATE);
     const endDateAttribute = formContext.getAttribute<Xrm.Attributes.DateAttribute>(END_DATE);
 
@@ -54,9 +87,11 @@ namespace Agreement.Main {
     validateMinimumDuration(formContext);
     showAgreementStatusNotification(formContext);
     setTerminationDateIfTerminated(formContext);
+    toggleActionSectionsAndRequirements(formContext);
 
     if ((executionContext as any).getEventArgs().getDataLoadState() === 1) {
       statusAttribute?.addOnChange(onAgreementStatusChange);
+      actionAttribute?.addOnChange(onAgreementActionChange);
       startDateAttribute?.addOnChange(onDateChange);
       endDateAttribute?.addOnChange(onDateChange);
     }
@@ -68,43 +103,55 @@ namespace Agreement.Main {
    * @param executionContext - The Xrm execution context.
    */
   export function onSave(executionContext: Xrm.Events.SaveEventContext): void {
-    const formContext = executionContext.getFormContext();
-    const eventArgs = executionContext.getEventArgs();
+  const formContext = executionContext.getFormContext();
+  const eventArgs = executionContext.getEventArgs();
+  const saveMode = eventArgs.getSaveMode();
 
-    if (isConfirmedSave) {
-      isConfirmedSave = false;
-      return;
-    }
-
-    if (!isLessThanMinimumDuration(formContext)) {
-      return;
-    }
-
-    eventArgs.preventDefault();
-
-    Xrm.Navigation.openConfirmDialog({
-      title: 'Confirm Save',
-      text: 'The agreement total time is less than 90 days. Are you sure you want to save?',
-      confirmButtonLabel: 'Yes',
-      cancelButtonLabel: 'No',
-    }).then((result) => {
-      if (result.confirmed) {
-        isConfirmedSave = true;
-
-        formContext.data.save().then(
-          function () {
-            formContext.ui.close();
-          },
-          function (error) {
-            Xrm.Navigation.openAlertDialog({
-              text: error.message,
-              title: 'Save Error',
-            });
-          }
-        );
-      }
-    });
+  // Only show the 90-day confirmation when the user explicitly clicks Save.
+  // Prevents the popup from appearing on Refresh, AutoSave, command bar actions,
+  // BPF saves, activation button saves, and other programmatic saves.
+  if (saveMode !== 1) {
+    return;
   }
+
+  if (shouldLockAgreement(formContext)) {
+    return;
+  }
+
+  if (isConfirmedSave) {
+    isConfirmedSave = false;
+    return;
+  }
+
+  if (!isLessThanMinimumDuration(formContext)) {
+    return;
+  }
+
+  eventArgs.preventDefault();
+
+  Xrm.Navigation.openConfirmDialog({
+    title: 'Confirm Save',
+    text: 'The agreement total time is less than 90 days. Are you sure you want to save?',
+    confirmButtonLabel: 'Yes',
+    cancelButtonLabel: 'No',
+  }).then((result) => {
+    if (result.confirmed) {
+      isConfirmedSave = true;
+
+      formContext.data.save().then(
+        function () {
+          formContext.ui.close();
+        },
+        function (error) {
+          Xrm.Navigation.openAlertDialog({
+            text: error.message,
+            title: 'Save Error',
+          });
+        }
+      );
+    }
+  });
+}
 
   /**
    * Handles changes to the Agreement Status field.
@@ -115,7 +162,18 @@ namespace Agreement.Main {
     const formContext = executionContext.getFormContext();
     setTerminationDateIfTerminated(formContext);
     lockAgreementFieldsIfNeeded(formContext);
+    validateMinimumDuration(formContext);
     showAgreementStatusNotification(formContext);
+  }
+
+    /**
+   * Handles changes to the Agreement Action field.
+   *
+   * @param executionContext - The Xrm execution context.
+   */
+  function onAgreementActionChange(executionContext: Xrm.Events.EventContext): void {
+    const formContext = executionContext.getFormContext();
+    toggleActionSectionsAndRequirements(formContext);
   }
 
   /**
@@ -154,13 +212,13 @@ namespace Agreement.Main {
 
   actionAttribute.setValue(AGREEMENT_ACTION_VALUES.ACTIVATE);
   statusAttribute.setValue(AGREEMENT_STATUS_VALUES.PENDING);
-  stateAttribute.setValue(AGREEMENT_STATE_VALUES.INACTIVE);
+  stateAttribute.setValue(AGREEMENT_STATE_VALUES.ACTIVE);
 
   actionAttribute.fireOnChange();
   statusAttribute.fireOnChange();
   stateAttribute.fireOnChange();
 
-  primaryControl.data.save().then(
+  primaryControl.data.save({ saveMode: 70 }).then(
     function () {
       primaryControl.data.refresh(false);
     },
@@ -243,6 +301,19 @@ namespace Agreement.Main {
     return statusAttribute.getValue() === AGREEMENT_STATUS_VALUES.ACTIVE;
   }
 
+function shouldLockAgreement(formContext: Xrm.FormContext): boolean {
+    const status = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATUS)?.getValue();
+    const state = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATE)?.getValue();
+
+    return (
+      state === AGREEMENT_STATE_VALUES.INACTIVE ||
+      status === AGREEMENT_STATUS_VALUES.ACTIVE ||
+      status === AGREEMENT_STATUS_VALUES.PENDING ||
+      status === AGREEMENT_STATUS_VALUES.TERMINATED
+    );
+  }
+
+
   /**
    * Locks all editable controls when the Agreement is Pending or Active,
    * except the Agreement Status field itself.
@@ -250,37 +321,36 @@ namespace Agreement.Main {
    * @param formContext - The form context.
    */
 function lockAgreementFieldsIfNeeded(formContext: Xrm.FormContext): void {
-  const status = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATUS)?.getValue();
-  const shouldLock =
-    status === AGREEMENT_STATUS_VALUES.ACTIVE ||
-    status === AGREEMENT_STATUS_VALUES.PENDING;
+    const shouldLock = shouldLockAgreement(formContext);
 
-  formContext.ui.controls.forEach((control) => {
-    if (!isStandardEditableControl(control)) {
-      return;
-    }
+    formContext.ui.controls.forEach((control) => {
+      if (!isStandardEditableControl(control)) {
+        return;
+      }
 
-    const attribute = control.getAttribute?.();
+      const attribute = control.getAttribute?.();
 
-    if (!attribute) {
-      return;
-    }
+      if (!attribute) {
+        return;
+      }
 
-    const attributeName = attribute.getName();
+      const attributeName = attribute.getName();
 
-    if (attributeName === AGREEMENT_STATUS) {
-      control.setDisabled(false);
-      return;
-    }
+      if (attributeName === AGREEMENT_UNIQUE_CODE) {
+        control.setDisabled(true);
+        return;
+      }
 
-    if (attributeName === 'vtd_aguniquecode') {
+      if (attributeName !== AGREEMENT_STATUS) {
+        control.setDisabled(shouldLock);
+      }
+    });
+
+    const statusAttribute = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATUS);
+    statusAttribute?.controls.forEach((control) => {
       control.setDisabled(true);
-      return;
-    }
-
-    control.setDisabled(shouldLock);
-  });
-}
+    });
+  }
 
   /**
    * Shows a form notification according to the Agreement status.
@@ -325,6 +395,10 @@ function lockAgreementFieldsIfNeeded(formContext: Xrm.FormContext): void {
 
     endDateControl.clearNotification(END_DATE_NOTIFICATION_ID);
 
+    if (shouldLockAgreement(formContext)) {
+      return;
+    }
+
     if (!isLessThanMinimumDuration(formContext)) {
       return;
     }
@@ -348,6 +422,10 @@ function lockAgreementFieldsIfNeeded(formContext: Xrm.FormContext): void {
    * @param formContext - The form context.
    */
   function applySuggestedEndDate(formContext: Xrm.FormContext): void {
+    if (shouldLockAgreement(formContext)) {
+      return;
+    }
+
     const startDateAttribute = formContext.getAttribute<Xrm.Attributes.DateAttribute>(START_DATE);
     const endDateAttribute = formContext.getAttribute<Xrm.Attributes.DateAttribute>(END_DATE);
 
@@ -390,10 +468,15 @@ function lockAgreementFieldsIfNeeded(formContext: Xrm.FormContext): void {
 
   function setTerminationDateIfTerminated(formContext: Xrm.FormContext): void {
   const status = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATUS)?.getValue();
+  const state = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_STATE)?.getValue();
   const terminationDateAttribute = formContext.getAttribute<Xrm.Attributes.DateAttribute>(TERMINATION_DATE);
 
  
   if (!terminationDateAttribute) {
+    return;
+  }
+
+  if (state === AGREEMENT_STATE_VALUES.INACTIVE) {
     return;
   }
 
@@ -408,6 +491,65 @@ function lockAgreementFieldsIfNeeded(formContext: Xrm.FormContext): void {
   terminationDateAttribute.setValue(new Date());
   terminationDateAttribute.fireOnChange();
 }
+
+    /**
+   * Shows or hides Agreement sections and adjusts required levels
+   * according to the selected Agreement Action.
+   *
+   * @param formContext - The form context.
+   */
+  function toggleActionSectionsAndRequirements(formContext: Xrm.FormContext): void {
+    const action = formContext.getAttribute<Xrm.Attributes.OptionSetAttribute>(AGREEMENT_ACTION)?.getValue();
+    const generalTab = formContext.ui.tabs.get(TAB_GENERAL);
+
+    if (!generalTab) {
+      return;
+    }
+
+    const informationSection = generalTab.sections.get(SECTION_INFORMATION);
+    const renewSection = generalTab.sections.get(SECTION_RENEW);
+    const terminateSection = generalTab.sections.get(SECTION_TERMINATE);
+
+    informationSection?.setVisible(true);
+    renewSection?.setVisible(action === AGREEMENT_ACTION_VALUES.RENEW);
+    terminateSection?.setVisible(action === AGREEMENT_ACTION_VALUES.TERMINATE);
+
+    setFieldsRequiredLevel(
+      ACTIVATE_FIELDS,
+      action === AGREEMENT_ACTION_VALUES.ACTIVATE ? 'required' : 'none',
+      formContext,
+    );
+
+    setFieldsRequiredLevel(
+      RENEW_FIELDS,
+      action === AGREEMENT_ACTION_VALUES.RENEW ? 'required' : 'none',
+      formContext,
+    );
+
+    setFieldsRequiredLevel(
+      TERMINATE_FIELDS,
+      action === AGREEMENT_ACTION_VALUES.TERMINATE ? 'required' : 'none',
+      formContext,
+    );
+  }
+
+  /**
+   * Sets the required level for a list of fields.
+   *
+   * @param fieldNames - The logical names of the fields.
+   * @param level - The required level to apply.
+   * @param formContext - The form context.
+   */
+  function setFieldsRequiredLevel(
+    fieldNames: string[],
+    level: Xrm.Attributes.RequirementLevel,
+    formContext: Xrm.FormContext,
+  ): void {
+    fieldNames.forEach((fieldName) => {
+      const attribute = formContext.getAttribute(fieldName);
+      attribute?.setRequiredLevel(level);
+    });
+  }
 
   /**
    * Normalizes a date by removing the time component.

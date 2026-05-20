@@ -7,18 +7,17 @@ namespace ServiceRequest.Main {
   /**
    * Tab and section names.
    */
-  const SERVICE_DETAILS_TAB = 'tab_service_details';
-  const ORDER_SECTION = 'tab_service_details_section_order';
-  const PLACEMENT_SECTION = 'tab_service_details_section_placement';
-  const REVISION_SECTION = 'tab_service_details_section_revison';
-
+  const GENERAL_TAB = 'general';
+  const ORDER_SECTION = 'tab_general_section_order';
+  const PLACEMENT_SECTION = 'tab_general_section_placement';
+  const REVISION_SECTION = 'tab_general_section_revision';
   /**
    * Service Type record IDs.
    */
   const SERVICE_TYPE_IDS = {
-    ORDER_DISPATCH: '0616e9d5-b922-f111-8341-6045bd0a5807',
-    PLACEMENT: 'a6e58adc-b922-f111-8341-6045bd0a5807',
-    REVISION: 'abe58adc-b922-f111-8341-6045bd0a5807',
+    ORDER_DISPATCH: '77094290-9b53-f111-bec6-6045bd0a2844',
+    PLACEMENT: 'ce241b94-9b53-f111-bec7-7ced8d3cc347',
+    REVISION: 'd2532b9a-9b53-f111-bec7-7ced8d3cc347',
   };
 
   /**
@@ -78,7 +77,6 @@ namespace ServiceRequest.Main {
     const selectedServiceTypeId = getSelectedServiceTypeId(formContext);
 
     hideAllServiceTypeSections(formContext);
-    hideServiceDetailsTab(formContext);
     clearAllServiceTypeRequiredLevels(formContext);
 
     if (!selectedServiceTypeId) {
@@ -86,19 +84,19 @@ namespace ServiceRequest.Main {
     }
 
     if (selectedServiceTypeId === SERVICE_TYPE_IDS.ORDER_DISPATCH) {
-      showSection(formContext, SERVICE_DETAILS_TAB, ORDER_SECTION);
+      showSection(formContext, GENERAL_TAB, ORDER_SECTION);
       setFieldsRequired(formContext, ORDER_DISPATCH_FIELDS);
       return;
     }
 
     if (selectedServiceTypeId === SERVICE_TYPE_IDS.PLACEMENT) {
-      showSection(formContext, SERVICE_DETAILS_TAB, PLACEMENT_SECTION);
+      showSection(formContext, GENERAL_TAB, PLACEMENT_SECTION);
       setFieldsRequired(formContext, PLACEMENT_FIELDS);
       return;
     }
 
     if (selectedServiceTypeId === SERVICE_TYPE_IDS.REVISION) {
-      showSection(formContext, SERVICE_DETAILS_TAB, REVISION_SECTION);
+      showSection(formContext, GENERAL_TAB, REVISION_SECTION);
       setFieldsRequired(formContext, REVISION_FIELDS);
     }
   }
@@ -119,15 +117,6 @@ namespace ServiceRequest.Main {
     return serviceTypeValue[0].id.replace(/[{}]/g, '').toLowerCase();
   }
 
-  /**
-   * Hides the Service Details tab.
-   *
-   * @param formContext - The form context.
-   */
-  function hideServiceDetailsTab(formContext: Xrm.FormContext): void {
-    const tab = formContext.ui.tabs.get(SERVICE_DETAILS_TAB);
-    tab?.setVisible(false);
-  }
 
   /**
    * Hides all service type sections.
@@ -135,9 +124,9 @@ namespace ServiceRequest.Main {
    * @param formContext - The form context.
    */
   function hideAllServiceTypeSections(formContext: Xrm.FormContext): void {
-    hideSection(formContext, SERVICE_DETAILS_TAB, ORDER_SECTION);
-    hideSection(formContext, SERVICE_DETAILS_TAB, PLACEMENT_SECTION);
-    hideSection(formContext, SERVICE_DETAILS_TAB, REVISION_SECTION);
+    hideSection(formContext, GENERAL_TAB, ORDER_SECTION);
+    hideSection(formContext, GENERAL_TAB, PLACEMENT_SECTION);
+    hideSection(formContext, GENERAL_TAB, REVISION_SECTION);
   }
 
   /**
@@ -159,12 +148,11 @@ namespace ServiceRequest.Main {
    * @param sectionName - The section name.
    */
   function showSection(formContext: Xrm.FormContext, tabName: string, sectionName: string): void {
-    const tab = formContext.ui.tabs.get(tabName);
-    const section = tab?.sections.get(sectionName);
+  const tab = formContext.ui.tabs.get(tabName);
+  const section = tab?.sections.get(sectionName);
 
-    tab?.setVisible(true);
-    section?.setVisible(true);
-  }
+  section?.setVisible(true);
+}
 
   /**
    * Hides the specified section.

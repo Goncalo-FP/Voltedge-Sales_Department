@@ -1,12 +1,14 @@
 {
     "compilerOptions": {
-      "moduleResolution": "Node",
+      "ignoreDeprecations": "6.0",
+      "types": ["xrm"],
+      "moduleResolution": "node",
       "noImplicitAny": false,
       "noEmitOnError": true,
       "removeComments": false,
       "alwaysStrict": true,
       "inlineSourceMap": true,
-      "target": "es2016",
+      "target": "es2017",
       "outDir": "Webresources/js",
       "rootDir": "Webresources/ts"
     },
@@ -14,7 +16,7 @@
     "exclude": ["node_modules"],
     "include": ["Webresources/ts/**/*"]
   }
-
+ 
   /*
    "noImplicitAny": false,
     "noEmitOnError": true,
